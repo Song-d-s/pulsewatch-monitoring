@@ -21,7 +21,13 @@ jobs:
       - name: Lint
         run: ruff check .
       - name: Test
-        run: python -m pytest -q
+        run: python -m pytest -q --cov=app --cov-fail-under=90
+      - run: python -m mypy app --check-untyped-defs
+      - run: alembic upgrade head && alembic current
+      - uses: azure/setup-helm@v4
+      - run: helm lint charts/pulsewatch && helm template check charts/pulsewatch --set 'approved[0]=https://example.org/' > /dev/null
+      - run: pip install playwright && playwright install chromium
+      - run: python smoke.py
 
   image:
     needs: lint-test
@@ -33,10 +39,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check the worker against a live API and PostgreSQL
         run: |
+          export PULSEWATCH_API_KEY=ci-ephemeral
           docker compose up --build -d --wait --wait-timeout 120
-          curl -fsS -H 'Content-Type: application/json' -d '{"name":"API","target_url":"http://127.0.0.1:8000/health"}' http://127.0.0.1:8000/api/v1/monitors
+          curl -fsS -H 'X-API-Key: ci-ephemeral' -H 'Content-Type: application/json' -d '{"name":"API","target_url":"http://127.0.0.1:8000/health"}' http://127.0.0.1:8000/api/v1/monitors
           docker compose exec -T api python -m app.worker --once --allow http://127.0.0.1:8000/health
-          curl -fsS http://127.0.0.1:8000/api/v1/overview | jq -e '.[0].latest.status_code == 200'
+          curl -fsS -H 'X-API-Key: ci-ephemeral' http://127.0.0.1:8000/api/v1/overview | jq -e '.[0].latest.status_code == 200'
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -17,9 +17,11 @@ from app.main import app
 def client(monkeypatch):
     from app.config import settings
 
-    monkeypatch.setattr(settings, 'api_key', None)
+    monkeypatch.setattr(settings, "api_key", "unit")
     Base.metadata.drop_all(bind=engine)
+    monkeypatch.setattr(settings, "confirmations", 1)
+    monkeypatch.setattr(settings, "rate_limit", 10000)
     Base.metadata.create_all(bind=engine)
-    with TestClient(app) as c:
+    with TestClient(app, headers={"X-API-Key": "unit"}) as c:
         yield c
     Base.metadata.drop_all(bind=engine)

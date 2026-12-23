@@ -11,6 +11,8 @@ RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin pulsewatch
 COPY --from=build /wheels /wheels
 RUN pip install --no-cache-dir /wheels/* && rm -rf /wheels
 COPY app ./app
+COPY migrations ./migrations
+COPY alembic.ini .
 RUN mkdir -p /app/data && chown pulsewatch /app/data
 ENV PULSEWATCH_DATABASE_URL=sqlite:////app/data/pulsewatch.db
 USER 10001

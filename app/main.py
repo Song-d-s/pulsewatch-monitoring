@@ -5,7 +5,7 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app import models
+from app import models, reports, security
 from app.database import Base, engine, get_db
 from app.routers import monitors
 
@@ -16,8 +16,11 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="PulseWatch", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="PulseWatch", version="2.0.0", lifespan=lifespan)
 app.include_router(monitors.router)
+app.include_router(reports.private)
+app.include_router(reports.router)
+app.include_router(security.router)
 
 
 @app.get("/health")
@@ -42,6 +45,8 @@ def prometheus(db: Session = Depends(get_db)):
         f"pulsewatch_open_alerts {open_alerts}\n"
     )
 
+
+@app.get("/status", include_in_schema=False)
 @app.get("/", include_in_schema=False)
 def dashboard():
     from pathlib import Path

@@ -1,57 +1,88 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PulseWatch · Service overview</title>
+<title>PulseWatch | Service overview</title>
 <style>
-*{box-sizing:border-box}body{background:#0c1521;color:#ecf5fc;font:16px/1.5 system-ui;margin:6vh auto;padding:0 5%;max-width:1140px}
-header,form,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header{justify-content:space-between;color:#61e7c4;font-weight:700}
-a{color:inherit}h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.05em;margin:48px 0 4px}
-p,time{color:#a7b9cf}input,button{border:1px solid #39516b;padding:10px 14px;background:#142337;color:white;border-radius:8px;font:inherit;max-width:100%}
-button{cursor:pointer;background:#61e7c4;color:#09251f;font-weight:700}
-section{border:1px solid #304156;border-radius:14px;overflow:hidden}
-.row{padding:20px;background:#132133;border-bottom:1px solid #304156}
-.row:last-child{border:0}strong{flex:1;min-width:125px;overflow-wrap:anywhere}
-span{font-weight:700;min-width:80px;color:#afc2d8}.Up{color:#61e7c4}.Down{color:#ff909b}.Slow,.Stale{color:#ffd279}
-time{font-size:14px}small{font-size:15px;min-width:165px}
+*{box-sizing:border-box}body{--bg:#f5f7fb;--card:white;--text:#14243b;--muted:#53647a;--line:#dce3ec;--green:#087961;--red:#bd3144;background:var(--bg);color:var(--text);font:15px/1.55 system-ui;margin:0}
+body.dark{--bg:#0d1522;--card:#162234;--text:#f1f5ff;--muted:#acbbcf;--line:#314059;--green:#60e4c4;--red:#ff8e9a;color-scheme:dark}
+main{max-width:1120px;margin:auto;padding:0 5% 8vh}
+header,form,.tools,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;padding:24px 0;border-bottom:1px solid var(--line)}
+b{font-size:21px;letter-spacing:-.04em}b:before{content:"↯";background:#0b7969;color:white;padding:2px 9px;border-radius:10px;margin-right:9px}
+h1{font-size:clamp(30px,5vw,46px);letter-spacing:-.055em;margin:36px 0 8px}
+p,small,time{color:var(--muted)}a{color:var(--green)}h2{margin:32px 0 12px;font-size:20px}
+input,button,select{padding:10px 14px;background:var(--card);color:inherit;border-radius:8px;border:1px solid var(--line);font:inherit;max-width:100%}
+button,select{cursor:pointer}form button{background:#087865;color:white;font-weight:600}input{flex:1;min-width:120px}
+section{background:var(--card);border-radius:16px;border:1px solid var(--line);overflow:hidden}
+.row{padding:18px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.row:last-child{border:none}.row strong{flex:1;min-width:140px;overflow-wrap:anywhere}
+span{color:var(--muted);min-width:88px;font-weight:600}.Up{color:var(--green)}.Down{color:var(--red)}
+.Slow,.Stale,.Maintenance{color:#bd790a}
+small{min-width:116px;font-size:14px}svg{width:132px;height:42px;color:var(--green)}
+#note{font-weight:600}.tools{margin:16px 0}output{white-space:pre-wrap;display:block;margin-top:15px}
+[hidden],.public .private{display:none!important}
 </style>
-<header>↯ PulseWatch <a href="/docs">API docs ↗</a></header>
+<main>
+<header><b id="brand">PulseWatch</b><div class="tools"><a class="private" href="/docs">API docs</a><button id="theme">Switch theme</button></div></header>
 <h1>Service overview</h1>
-<p>Latest reported samples · Refreshes every 15 seconds · Times shown in UTC</p>
-<form><input type="password" aria-label="API key" placeholder="API key if configured" autocomplete="off"><button>Refresh</button></form>
-<p role="status"></p><section aria-label="Monitors"></section>
+<form id="login" class="private"><input id="key" type="password" required autocomplete="off" aria-label="API key" placeholder="API key"><input id="otp" autocomplete="one-time-code" placeholder="OTP if enabled" aria-label="One-time code"><button>Refresh</button><button type="button" id="logout">Lock</button></form>
+<div class="tools private"><select id="days" aria-label="Report period"><option value="1">24 hours</option><option selected value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select><button id="csv">Download CSV</button></div>
+<p role="status" id="note">Enter your API key to start.</p>
+<section id="list"></section>
+<p id="legend">Uptime is the share of successful samples. Charts show the last 60 readings in the selected period. Hover or focus for details.</p>
+<h2>Incident timeline</h2><section id="history"></section>
+<h2>Maintenance</h2><section id="windows"></section>
+<div class="private"><h2>Reliability assistant</h2><form id="ask"><input id="question" placeholder="Summarize this week's incidents" aria-label="Question"><button>Ask</button></form><output id="answer"></output></div>
+</main>
 <script>
-const find = selector => document.querySelector(selector);
-const list = find("section"), note = find("[role=status]");
-let current;
-async function refresh(){
-  current?.abort();
-  const request = current = new AbortController();
-  const key = find("input").value;
-  try{
-    const response = await fetch("/api/v1/overview", {
-      headers:key ? {"X-API-Key":key} : {}, cache:"no-store", signal:request.signal
-    });
-    if(!response.ok) throw Error(response.status===401 ? "Enter a valid API key." : "Overview unavailable.");
-    const data = await response.json();
-    list.replaceChildren();
-    note.textContent = data.length ? data.length+" monitored · "+data.filter(x=>x.state==="Down").length+" down · "+data.filter(x=>x.state==="Stale").length+" stale" : "No monitors yet. Create one in the API docs.";
-    for(const {name,state,latest:m} of data){
-      const row=document.createElement("div");
-      row.className="row";
-      const add=(tag,value)=>{const el=document.createElement(tag); el.textContent=value; row.append(el); return el};
-      add("strong",name);
-      add("span",state).className=state;
-      add("small",m ? (m.status_code ? "HTTP "+m.status_code : "Network error")+" · "+Math.round(m.latency_ms)+" ms" : "No samples");
-      add("time",m ? m.recorded_at.slice(0,19).replace("T"," ") : "");
-      list.append(row);
-    }
-  }catch(error){
-    if(request.signal.aborted)return;
-    list.replaceChildren();
-    note.textContent=error.message;
-  }
+const $=id=>document.getElementById(id),pub=location.pathname==="/status";
+document.body.classList.toggle("public",pub);
+document.body.classList.toggle("dark",localStorage.theme==="dark");
+$("theme").onclick=()=>localStorage.theme=document.body.classList.toggle("dark")?"dark":"light";
+function add(parent,tag,text){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+function clear(){for(const id of ["list","history","windows","answer"])$(id).replaceChildren()}
+function render(data){
+ clear();const names=new Map(),rows=data.services;
+ $("brand").textContent=data.brand;
+ $("note").textContent=rows.length?rows.length+" services · "+rows.filter(x=>x.state==="Down").length+" down · "+rows.filter(x=>x.state==="Stale").length+" stale · "+new Date().toLocaleTimeString():"No monitors configured";
+ for(const s of rows){
+ names.set(s.id,s.name);
+ const row=add($("list"),"div","");row.className="row";
+ add(row,"strong",s.name);add(row,"span","● "+s.state).className=s.state;
+ add(row,"small",s.uptime===null?"No samples":s.uptime+"% uptime");
+ add(row,"small",s.latency===null?"—":s.latency+" ms avg");
+ const series=s.series||[];
+ if(series.length){
+ const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+ svg.setAttribute("viewBox","0 0 132 42");
+ const line=document.createElementNS(svg.namespaceURI,"polyline");
+ const peak=Math.max(1,...series);
+ line.setAttribute("points",series.map((v,i)=>[2+i*128/Math.max(1,series.length-1),39-35*v/peak].join(",")).join(" "));
+ line.setAttribute("fill","none");line.setAttribute("stroke","currentColor");line.setAttribute("stroke-width","2");svg.append(line);row.append(svg);
+ }
+ row.tabIndex=0;row.title=s.samples+" samples · Last readings (ms): "+series.join(", ");
+ if(s.anomaly)add(row,"strong","Latency spike");
+ }
+ for(const e of data.events)add($("history"),"div",(names.get(e.monitor_id)||"Monitor")+" · "+e.severity+" "+e.kind+" · "+e.created_at.slice(0,19).replace("T"," ")+" UTC").className="row";
+ for(const m of data.maintenance)add($("windows"),"div",names.get(m.monitor_id)+" · "+m.note+" · "+new Date(m.start*1000).toLocaleString()+" – "+new Date(m.end*1000).toLocaleString()).className="row";
+ for(const id of ["history","windows"])if(!$(id).childElementCount)add($(id),"div","No entries").className="row";
 }
-find("form").onsubmit=e=>{e.preventDefault();refresh()};
-refresh();
-setInterval(refresh,15000);
+let version=0;
+async function request(path,options={}){
+ const headers=pub?{}:{"X-API-Key":$("key").value,"X-OTP":$("otp").value,"Content-Type":"application/json"};
+ const response=await fetch(path,{...options,headers,cache:"no-store"});
+ if(!response.ok)throw Error((await response.json()).detail||"Service unavailable");
+ return response;
+}
+async function refresh(){
+ const n=++version;
+ try{const data=await (await request(pub?"/public/status":"/api/v1/dashboard?days="+$("days").value)).json();if(n===version)render(data)}
+ catch(e){if(n===version){clear();$("note").textContent=e.message}}
+}
+$("login").onsubmit=e=>{e.preventDefault();refresh()};
+$("logout").onclick=()=>{version++;clear();$("login").reset();$("note").textContent="Locked"};
+$("days").onchange=refresh;
+$("csv").onclick=async()=>{try{const a=document.createElement("a");a.href=URL.createObjectURL(await(await request("/api/v1/report.csv?days="+$("days").value)).blob());a.download="pulsewatch.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}catch(e){$("note").textContent=e.message}};
+$("ask").onsubmit=async e=>{e.preventDefault();const n=version;try{const result=await(await request("/api/v1/ai",{method:"POST",body:JSON.stringify($("question").value?{question:$("question").value}:{})})).json();if(n===version)$("answer").textContent=result.answer}catch(err){$("answer").textContent=err.message}};
+if(pub){$("legend").textContent="Last 30 days · Uptime by reported sample";refresh()}
+setInterval(()=>{if(pub||($("key").value&&!$("otp").value))refresh()},15000);
 </script></html>
