@@ -2,6 +2,10 @@
 
 # PulseWatch
 
+[![Stars](https://img.shields.io/github/stars/naninetha05/pulsewatch-monitoring?style=flat-square)](https://github.com/naninetha05/pulsewatch-monitoring/stargazers) [![Forks](https://img.shields.io/github/forks/naninetha05/pulsewatch-monitoring?style=flat-square)](https://github.com/naninetha05/pulsewatch-monitoring/forks) [![Stable release](https://img.shields.io/github/v/release/naninetha05/pulsewatch-monitoring?style=flat-square)](https://github.com/naninetha05/pulsewatch-monitoring/releases/latest) [![Contributors](https://img.shields.io/github/contributors/naninetha05/pulsewatch-monitoring?style=flat-square)](https://github.com/naninetha05/pulsewatch-monitoring/graphs/contributors) [![Coverage gate](https://img.shields.io/badge/CI_coverage_gate-90%25-086555?style=flat-square)](https://github.com/naninetha05/pulsewatch-monitoring/actions/workflows/ci.yml)
+
+[Project tour](https://naninetha05.github.io/pulsewatch-monitoring/start/) · [Watch the 30-second walkthrough](https://naninetha05.github.io/pulsewatch-monitoring/pulsewatch.mp4)
+
 **[Try the live demo](https://naninetha05.github.io/pulsewatch-monitoring/)** · [Public status preview](https://naninetha05.github.io/pulsewatch-monitoring/#status) · [First issues](https://github.com/naninetha05/pulsewatch-monitoring/labels/good%20first%20issue) · [Discussions](https://github.com/naninetha05/pulsewatch-monitoring/discussions) · [Roadmap](ROADMAP.md)
 
 Choose a service, simulate an outage and restore it. The interactive preview runs
@@ -15,6 +19,10 @@ on one machine or share PostgreSQL across workers.
 [CI](https://github.com/naninetha05/pulsewatch-monitoring/actions/workflows/ci.yml) ·
 [Releases](https://github.com/naninetha05/pulsewatch-monitoring/releases) ·
 [Operations guide](OPERATIONS.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+
+[![Simulate an outage and restore Checkout API in the browser demo](docs/recovery.gif)](https://naninetha05.github.io/pulsewatch-monitoring/)
+
+[Full dashboard screenshot](docs/dashboard.png) · [Sample public status page](https://naninetha05.github.io/pulsewatch-monitoring/#status)
 
 ## Start locally
 
@@ -80,17 +88,15 @@ with at least five samples. The service does not follow redirects.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  Probes[Approved checks] --> Worker[Worker pool]
-  Worker --> DB[(SQLite or PostgreSQL)]
-  Sender[External senders] --> API[FastAPI]
-  API <--> DB
-  DB --> Queue[Notification worker]
-  Queue --> Providers[Configured channels]
-  Dashboard --> API
-  Status[Public status] --> API
-```
+![Approved targets feed worker checks and external senders submit API samples. Storage feeds reporting and notification delivery.](docs/architecture.svg)
+
+## Choosing a monitoring tool
+
+| Project | A workflow to try |
+|---|---|
+| [PulseWatch](OPERATIONS.md) | Combine a Python API, external heartbeat senders and operator-approved probes. |
+| [Uptime Kuma](https://github.com/louislam/uptime-kuma#features) | Monitor ping and Docker containers, or host multiple status pages. |
+| [Prometheus Blackbox Exporter](https://github.com/prometheus/blackbox_exporter) | Collect HTTP, ICMP or gRPC probe metrics for Prometheus. |
 
 Read [Operations](OPERATIONS.md) for account roles, alert delivery, check policies,
 migration, reporting and monitoring limits. See [Contributing](CONTRIBUTING.md)
@@ -106,7 +112,7 @@ Share proposals in [Ideas](https://github.com/naninetha05/pulsewatch-monitoring/
 
 ## Contributors
 
-[![naninetha05](https://github.com/naninetha05.png?size=64)](https://github.com/naninetha05)
+[![Contributors to PulseWatch](https://contrib.rocks/image?repo=naninetha05/pulsewatch-monitoring)](https://github.com/naninetha05/pulsewatch-monitoring/graphs/contributors)
 
 Maintained by [@naninetha05](https://github.com/naninetha05).
 [See everyone credited in the GitHub contributors graph](https://github.com/naninetha05/pulsewatch-monitoring/graphs/contributors).
