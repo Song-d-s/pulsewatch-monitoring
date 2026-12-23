@@ -65,7 +65,16 @@ def report_data(db, days, public=False):
         data = totals.get(mid, dict(samples=0, uptime=None, latency=None))
         latest = row["latest"]
         anomaly = bool(latest and data["samples"] >= 5 and latest.latency_ms > max(100, data["latency"] * 3))
-        result.append(dict(id=mid, name=row["name"], state=row["state"], anomaly=anomaly, **data))
+        result.append(
+            dict(
+                id=mid,
+                name=row["name"],
+                state=row["state"],
+                last_report=latest.recorded_at.isoformat() if latest else None,
+                anomaly=anomaly,
+                **data,
+            )
+        )
     return result
 
 
@@ -80,7 +89,9 @@ def report(days: Days = "7", db: Session = Depends(get_db)):
 @private.get("/report.csv")
 def export(days: Days = "7", db: Session = Depends(get_db)):
     output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=["id", "name", "state", "anomaly", "samples", "uptime", "latency"])
+    writer = csv.DictWriter(
+        output, fieldnames=["id", "name", "state", "last_report", "anomaly", "samples", "uptime", "latency"]
+    )
     writer.writeheader()
     for row in report_data(db, int(days)):
         if row["name"].lstrip().startswith(("=", "+", "-", "@")):

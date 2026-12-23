@@ -71,7 +71,7 @@ def require_api_key(
                 raise HTTPException(401, "OTP already used")
             db.commit()
     write = request.method not in {"GET", "HEAD"}
-    admin = request.url.path.startswith(("/api/v1/admin", "/api/v1/ai"))
+    admin = request.scope["route"].path.startswith(("/api/v1/admin", "/api/v1/ai"))
     if (admin and role != "admin") or (write and role == "viewer"):
         raise HTTPException(403, "Insufficient role")
     if write:

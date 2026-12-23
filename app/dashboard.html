@@ -25,6 +25,9 @@ small{min-width:116px;font-size:14px}svg{width:132px;height:42px;color:var(--gre
 <header><b id="brand">PulseWatch</b><div class="tools"><a class="private" href="/docs">API docs</a><button id="theme">Switch theme</button></div></header>
 <h1>Service overview</h1>
 <form id="login" class="private"><input id="key" type="password" required autocomplete="off" aria-label="API key" placeholder="API key"><input id="otp" autocomplete="one-time-code" placeholder="OTP if enabled" aria-label="One-time code"><button>Refresh</button><button type="button" id="logout">Lock</button></form>
+<details class="private" style="margin-top:18px"><summary style="cursor:pointer">Add monitor</summary>
+<form id="create"><input required id="name" placeholder="Service name" aria-label="Service name" maxlength="120"><input required type="url" id="url" placeholder="https://example.org/health" aria-label="Monitor URL"><input id="interval" required type="number" min="10" max="3600" value="60" aria-label="Interval in seconds"><button>Create</button></form>
+<p>Intervals are in seconds. A worker must approve the URL before checks start.</p></details>
 <div class="tools private"><select id="days" aria-label="Report period"><option value="1">24 hours</option><option selected value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select><button id="csv">Download CSV</button></div>
 <p role="status" id="note">Enter your API key to start.</p>
 <section id="list"></section>
@@ -47,7 +50,8 @@ function render(data){
  for(const s of rows){
  names.set(s.id,s.name);
  const row=add($("list"),"div","");row.className="row";
- add(row,"strong",s.name);add(row,"span","● "+s.state).className=s.state;
+ const label=add(row,"strong",s.name);
+ if(s.last_report){add(label,"br","");add(label,"time",s.last_report.slice(0,19).replace("T"," ")+" UTC").style.font="12px system-ui"}add(row,"span","● "+s.state).className=s.state;
  add(row,"small",s.uptime===null?"No samples":s.uptime+"% uptime");
  add(row,"small",s.latency===null?"—":s.latency+" ms avg");
  const series=s.series||[];
@@ -66,7 +70,7 @@ function render(data){
  for(const m of data.maintenance)add($("windows"),"div",names.get(m.monitor_id)+" · "+m.note+" · "+new Date(m.start*1000).toLocaleString()+" – "+new Date(m.end*1000).toLocaleString()).className="row";
  for(const id of ["history","windows"])if(!$(id).childElementCount)add($(id),"div","No entries").className="row";
 }
-let version=0;
+let version=0,active=false;
 async function request(path,options={}){
  const headers=pub?{}:{"X-API-Key":$("key").value,"X-OTP":$("otp").value,"Content-Type":"application/json"};
  const response=await fetch(path,{...options,headers,cache:"no-store"});
@@ -78,11 +82,19 @@ async function refresh(){
  try{const data=await (await request(pub?"/public/status":"/api/v1/dashboard?days="+$("days").value)).json();if(n===version)render(data)}
  catch(e){if(n===version){clear();$("note").textContent=e.message}}
 }
-$("login").onsubmit=e=>{e.preventDefault();refresh()};
-$("logout").onclick=()=>{version++;clear();$("login").reset();$("note").textContent="Locked"};
+$("create").onsubmit=async e=>{
+ e.preventDefault();
+ try{
+ await request("/api/v1/monitors",{method:"POST",body:JSON.stringify({name:$("name").value,target_url:$("url").value,interval_seconds:Number($("interval").value)})});
+ $("create").reset();
+ if(!$("otp").value)refresh();else $("note").textContent="Monitor created. Refresh with the next code."
+ }catch(err){$("note").textContent=err.message}
+};
+$("login").onsubmit=e=>{e.preventDefault();active=true;refresh()};
+$("logout").onclick=()=>{version++;active=false;clear();$("login").reset();$("create").reset();$("ask").reset();$("note").textContent="Locked"};
 $("days").onchange=refresh;
 $("csv").onclick=async()=>{try{const a=document.createElement("a");a.href=URL.createObjectURL(await(await request("/api/v1/report.csv?days="+$("days").value)).blob());a.download="pulsewatch.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}catch(e){$("note").textContent=e.message}};
 $("ask").onsubmit=async e=>{e.preventDefault();const n=version;try{const result=await(await request("/api/v1/ai",{method:"POST",body:JSON.stringify($("question").value?{question:$("question").value}:{})})).json();if(n===version)$("answer").textContent=result.answer}catch(err){$("answer").textContent=err.message}};
 if(pub){$("legend").textContent="Last 30 days · Uptime by reported sample";refresh()}
-setInterval(()=>{if(pub||($("key").value&&!$("otp").value))refresh()},15000);
+setInterval(()=>{if(pub||(active&&$("key").value&&!$("otp").value))refresh()},15000);
 </script></html>

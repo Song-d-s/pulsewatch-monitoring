@@ -52,6 +52,14 @@ def claim(key: str, seconds: int) -> str | None:
 
 def perform(m, policy):
     key = f"monitor:{m.id}"
+    with SessionLocal() as db:
+        current_time = time.time()
+        if db.scalar(
+            select(Maintenance.id).where(
+                Maintenance.monitor_id == m.id, Maintenance.start <= current_time, Maintenance.end > current_time
+            )
+        ):
+            return 0
     token = claim(key, 120)
     if not token:
         return 0

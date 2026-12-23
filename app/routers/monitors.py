@@ -59,6 +59,8 @@ def delete_monitor(monitor_id: int, db: Session = Depends(get_db)):
     from sqlalchemy import delete
 
     monitor = _get_monitor(db, monitor_id)
+    if monitor_id in settings.public_ids:
+        raise HTTPException(409, "Remove the public status ID before deleting this monitor")
     for model in (models.Event, models.Maintenance, models.Delivery):
         db.execute(delete(model).where(model.monitor_id == monitor_id))
     db.execute(delete(models.Lease).where(models.Lease.key == f"monitor:{monitor_id}"))

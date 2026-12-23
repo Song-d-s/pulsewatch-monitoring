@@ -1,103 +1,89 @@
 # PulseWatch
 
-Track HTTP results from your existing checks in one self-hosted dashboard.
-PulseWatch records samples, groups repeated failures into incidents and
-automatically closes them when a healthy result arrives.
+Self-hosted service monitoring with a FastAPI dashboard, concurrent probes,
+incident notifications and an optional public status page. Run it with SQLite
+on one machine or share PostgreSQL across workers.
 
-Use the built-in worker for scheduled GET requests or push samples from
-existing probes. The dashboard marks a monitor **Stale** when its latest
-sample is more than two monitoring intervals old.
+[CI](https://github.com/naninetha05/pulsewatch-monitoring/actions/workflows/ci.yml) ·
+[Releases](https://github.com/naninetha05/pulsewatch-monitoring/releases) ·
+[Operations guide](OPERATIONS.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
-## Run locally
+## Start locally
 
-Use Python 3.12 or 3.13. From the repository root, create a virtual environment
-with `python -m venv .venv`. Activate it with `.venv\Scripts\Activate.ps1`
-in PowerShell or `source .venv/bin/activate` on macOS and Linux.
+Use Python 3.12 or 3.13 in a virtual environment. From the repository root run
+`python -m pip install -r requirements.txt`. Generate a private configuration
+file once. The command refuses to overwrite an existing .env.
 
 ```sh
-python -m pip install -r requirements.txt
+python -c "import secrets; from cryptography.fernet import Fernet; print('PULSEWATCH_API_KEY='+secrets.token_urlsafe(32),'PULSEWATCH_ENCRYPTION_KEY='+Fernet.generate_key().decode(),'POSTGRES_PASSWORD='+secrets.token_hex(24),sep=chr(10),file=open('.env','x'))"
+python -m alembic upgrade head
 python -m uvicorn app.main:app
 ```
 
-Open the [dashboard](http://127.0.0.1:8000/) or [interactive API](http://127.0.0.1:8000/docs).
-In a second activated terminal run `python demo.py` against a disposable local instance.
-Each run adds three monitors with synthetic data. Checkout recovers after two
-failures, Catalog is slow and Search is down. Refresh the dashboard and inspect
-`GET /api/v1/alerts?resolved=true` for the closed Checkout incident.
-Remove demo monitors by their printed IDs through the API docs.
+Open the [dashboard](http://127.0.0.1:8000/) and enter the API key from your private
+.env file. In a second terminal run `python demo.py` to populate synthetic
+monitors in a disposable local instance. Use the same directory and environment.
+The dashboard refreshes every 15 seconds for key-only accounts.
 
-### Docker Compose
+### Monitor the local API
 
-Run `docker compose up --build` for the API and PostgreSQL on localhost.
-Use `docker compose down` to stop them. The database persists in a named volume.
-
-## Schedule your first check
-
-With the API running, create a monitor in the interactive docs using
-`POST /api/v1/monitors` and this JSON body.
+In [interactive docs](http://127.0.0.1:8000/docs), use POST /api/v1/monitors
+with the X-API-Key header and this JSON.
 
 ```json
 {"name":"Local API","target_url":"http://127.0.0.1:8000/health","interval_seconds":30}
 ```
 
-In another activated terminal in the same directory, run one worker against
-the same SQLite file or PostgreSQL database as the server.
+Start the worker from the same directory with
+`python -m app.worker --allow http://127.0.0.1:8000/health`.
+The first sample should arrive within a few seconds. Repeat --allow for other
+approved endpoints. Use --once for one pass over due checks.
 
-```sh
-python -m app.worker --allow http://127.0.0.1:8000/health
+### Docker Compose and cloud
+
+With the private .env above, run `docker compose up --build -d` for PostgreSQL and
+the API. Use `docker compose exec api python -m app.worker --allow http://127.0.0.1:8000/health`
+for the worker. The local Python and Compose defaults use different databases.
+
+[Deploy the API to Render](https://render.com/deploy?repo=https://github.com/naninetha05/pulsewatch-monitoring)
+using the included Blueprint. Review costs first. It requests a paid instance
+and persistent disk. Retrieve the generated API key privately and supply a
+Fernet encryption key. Use external senders with this API-only deployment.
+
+The image reference is `ghcr.io/naninetha05/pulsewatch-monitoring:v2.0.0`.
+Package visibility can require a GitHub login. See the [Helm instructions](OPERATIONS.md#kubernetes).
+
+## What a result means
+
+| Reading | Interpretation |
+|---|---|
+| 100–499 | Reachable, including redirects and 4xx, unless an expected status is configured |
+| 500–599 | Failed check, including synthetic 503 for policy mismatches |
+| 0 | Transport or probe failure |
+| Over 1000 ms | Slow if otherwise reachable |
+| Two missed intervals | Stale after a previous sample |
+| Maintenance | Scheduled suppression of checks and incident transitions |
+
+Uptime is the fraction of reported samples that were reachable, not a
+time-weighted availability guarantee. Missing periods add no samples. The
+last 1, 7, 30 and 90 days are selectable. The chart displays up to 60 recent
+samples. A spike is flagged above three times average latency and 100 ms
+with at least five samples. The service does not follow redirects.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Probes[Approved checks] --> Worker[Worker pool]
+  Worker --> DB[(SQLite or PostgreSQL)]
+  Sender[External senders] --> API[FastAPI]
+  API <--> DB
+  DB --> Queue[Notification worker]
+  Queue --> Providers[Configured channels]
+  Dashboard --> API
+  Status[Public status] --> API
 ```
 
-For Compose, run this command instead in a second terminal.
-
-```sh
-docker compose exec api python -m app.worker --allow http://127.0.0.1:8000/health
-```
-
-Refresh the dashboard to see HTTP 200. Add `--once` for one pass or press
-Ctrl+C to stop. Repeat `--allow` for each exact, trusted URL you operate.
-The worker starts immediately, then checks enabled matching monitors at their
-configured intervals. It runs sequentially with five-second network operation
-timeouts, so slow endpoints can delay the next check. Run a single worker per
-database. Restarting resets its schedule. It never follows redirects or sends
-your API key. Avoid secrets in URLs. It measures time to response headers.
-A connection failure records status 0 and opens a critical incident.
-
-## Connect a sender
-
-Create a monitor once and submit each result using its returned ID.
-
-```python
-import httpx
-
-with httpx.Client(base_url="http://127.0.0.1:8000/api/v1/") as api:
-    monitor = api.post("monitors", json={"name": "Store", "target_url": "https://example.com"})
-    mid = monitor.raise_for_status().json()["id"]
-    api.post(f"monitors/{mid}/metrics", json={"status_code": 200, "latency_ms": 82}).raise_for_status()
-```
-
-| Route | Purpose |
-| --- | --- |
-| GET /api/v1/overview | Latest result and state per monitor |
-| GET, POST /api/v1/monitors | List or create monitors |
-| GET, PATCH, DELETE /api/v1/monitors/{id} | Manage a monitor and its history |
-| GET, POST /api/v1/monitors/{id}/metrics | Query or submit samples |
-| GET /api/v1/alerts?resolved=false | List open incidents |
-| GET /health, /ready, /metrics | Liveness, database readiness and Prometheus gauges |
-
-HTTP 500–599 opens a critical incident. Other responses, including 4xx,
-count as reachable. Latency above 1000 ms on reachable services opens a warning.
-A severity change closes the previous incident. Repeated reports of the same
-severity update its message. External senders must honor the enabled flag and interval themselves.
-
-## Configuration
-
-The local default is SQLite in `pulsewatch.db`. Set `PULSEWATCH_DATABASE_URL`
-to override it or `PULSEWATCH_ALERT_LATENCY_MS` to change the warning threshold.
-Set a nonempty `PULSEWATCH_API_KEY` to require the X-API-Key header on /api/v1.
-The demo reads this key from the shell environment. The dashboard accepts it
-in memory. Empty or missing keys leave the API open. Keep the service local
-unless access is restricted behind TLS and authentication. Health checks,
-aggregate metrics and API documentation remain public. Replace the development
-POSTGRES_PASSWORD before deploying Compose with real data.
-
-See [Contributing](CONTRIBUTING.md) and the [MIT license](LICENSE).
+Read [Operations](OPERATIONS.md) for account roles, alert delivery, check policies,
+migration, reporting and monitoring limits. See [Contributing](CONTRIBUTING.md)
+and the [MIT license](LICENSE).

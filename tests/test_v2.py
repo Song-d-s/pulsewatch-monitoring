@@ -122,6 +122,8 @@ def test_report(client, monkeypatch):
     res = client.get("/public/status")
     assert "hidden" not in res.text and url not in res.text
     assert res.json()["services"][0]["state"] == "Maintenance"
+    assert client.delete(f"{base}/monitors/{mid}").status_code == 409
+    monkeypatch.setattr(settings, "public_ids", [])
     assert client.delete(f"{base}/monitors/{mid}").status_code == 204
 
 
@@ -192,3 +194,41 @@ def test_probes(monkeypatch):
     check = Mock(side_effect=[0, 503, 204])
     monkeypatch.setattr(probes, "check", check)
     assert probes.run(url, probes.Policy(retries=2)).status_code == 204
+
+
+def test_escalation_and_suppression(client, encrypted, monkeypatch):
+    mid = add(client)
+    notify.configure(json.dumps([{"kind": "webhook", "url": url, "escalate_minutes": 5}]))
+    post = Mock()
+    monkeypatch.setattr(httpx, "post", post)
+    push(client, mid)
+    notify.dispatch()
+    post.assert_not_called()
+    with SessionLocal() as db:
+        item = db.query(models.Delivery).one()
+        assert item.body.startswith("Reminder") and item.due > time.time() + 200
+        item.due = 0
+        db.commit()
+    notify.dispatch()
+    post.assert_called_once()
+    push(client, mid, 200)
+    notify.dispatch()
+    post.assert_called_once()
+    client.post(
+        f"{base}/monitors/{mid}/maintenance", json={"start": time.time() - 10, "end": time.time() + 30, "note": "plan"}
+    )
+    probe = Mock()
+    monkeypatch.setattr(worker, "probe", probe)
+    assert worker.perform(worker.due({url})[0], None) == 0
+    probe.assert_not_called()
+
+
+def test_worker_loop(client, monkeypatch):
+    add(client)
+    monkeypatch.setattr(sys, "argv", ["worker", "--allow", url])
+    monkeypatch.setattr(worker, "probe", lambda _: worker.MetricIn(status_code=204, latency_ms=1))
+    sleeper = Mock(side_effect=[None, KeyboardInterrupt])
+    monkeypatch.setattr(worker.time, "sleep", sleeper)
+    with pytest.raises(KeyboardInterrupt):
+        worker.main()
+    assert client.get(base + "/overview").json()[0]["state"] == "Up"
