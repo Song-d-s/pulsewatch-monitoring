@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import sys
 import time
@@ -221,6 +223,24 @@ def test_escalation_and_suppression(client, encrypted, monkeypatch):
     monkeypatch.setattr(worker, "probe", probe)
     assert worker.perform(worker.due({url})[0], None) == 0
     probe.assert_not_called()
+
+
+def test_report_csv_quoting(client):
+    name = 'Store, "EU"'
+    mid = add(client, name)
+    push(client, mid, 200, 42)
+    res = client.get(base + "/report.csv")
+    assert res.status_code == 200
+    rows = list(csv.DictReader(io.StringIO(res.text)))
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["id"] == str(mid)
+    assert row["name"] == name
+    assert row["state"] == "Up"
+    assert row["anomaly"] == "False"
+    assert row["samples"] == "1"
+    assert row["uptime"] == "100.0"
+    assert row["latency"] == "42.0"
 
 
 def test_worker_loop(client, monkeypatch):
