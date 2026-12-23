@@ -4,9 +4,9 @@ Track HTTP results from your existing checks in one self-hosted dashboard.
 PulseWatch records samples, groups repeated failures into incidents and
 automatically closes them when a healthy result arrives.
 
-**Bring your own probe.** PulseWatch does not visit stored URLs or schedule checks.
-The dashboard shows the last report, even if a probe has stopped. Check the UTC
-timestamp before interpreting a green result.
+Use the built-in worker for scheduled GET requests or push samples from
+existing probes. The dashboard marks a monitor **Stale** when its latest
+sample is more than two monitoring intervals old.
 
 ## Run locally
 
@@ -30,6 +30,37 @@ Remove demo monitors by their printed IDs through the API docs.
 
 Run `docker compose up --build` for the API and PostgreSQL on localhost.
 Use `docker compose down` to stop them. The database persists in a named volume.
+
+## Schedule your first check
+
+With the API running, create a monitor in the interactive docs using
+`POST /api/v1/monitors` and this JSON body.
+
+```json
+{"name":"Local API","target_url":"http://127.0.0.1:8000/health","interval_seconds":30}
+```
+
+In another activated terminal in the same directory, run one worker against
+the same SQLite file or PostgreSQL database as the server.
+
+```sh
+python -m app.worker --allow http://127.0.0.1:8000/health
+```
+
+For Compose, run this command instead in a second terminal.
+
+```sh
+docker compose exec api python -m app.worker --allow http://127.0.0.1:8000/health
+```
+
+Refresh the dashboard to see HTTP 200. Add `--once` for one pass or press
+Ctrl+C to stop. Repeat `--allow` for each exact, trusted URL you operate.
+The worker starts immediately, then checks enabled matching monitors at their
+configured intervals. It runs sequentially with five-second network operation
+timeouts, so slow endpoints can delay the next check. Run a single worker per
+database. Restarting resets its schedule. It never follows redirects or sends
+your API key. Avoid secrets in URLs. It measures time to response headers.
+A connection failure records status 0 and opens a critical incident.
 
 ## Connect a sender
 
@@ -56,8 +87,7 @@ with httpx.Client(base_url="http://127.0.0.1:8000/api/v1/") as api:
 HTTP 500–599 opens a critical incident. Other responses, including 4xx,
 count as reachable. Latency above 1000 ms on reachable services opens a warning.
 A severity change closes the previous incident. Repeated reports of the same
-severity update its message. Disabled and interval settings are metadata for
-senders. Stop submitting samples when disabling a monitor.
+severity update its message. External senders must honor the enabled flag and interval themselves.
 
 ## Configuration
 
