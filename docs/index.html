@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PulseWatch · Interactive monitoring demo</title>
+<meta name="description" content="Simulate an outage, follow incident recovery and explore the PulseWatch status page. No sign-in required.">
+<link rel="icon" href="logo.svg"><link rel="stylesheet" href="style.css"><script defer src="demo.js"></script></head>
+<body><header><div class="wrap bar"><a class="brand" href="./"><img src="logo.svg" width="36" height="36" alt="">PulseWatch</a>
+<nav><a href="#dashboard" id="dash">Dashboard</a><a href="#status" id="status">Public status</a></nav>
+<a class="git" href="https://github.com/naninetha05/pulsewatch-monitoring">GitHub ↗</a></div></header>
+<main class="wrap">
+<div class="intro"><div><div class="kicker">INTERACTIVE DEMO</div><h1 id="heading">Service overview</h1><p>Simulated checks run in your browser. No real requests or alerts are sent.</p></div>
+<div class="actions" id="actions"><button id="reset">Reset</button><button id="simulate">Simulate outage</button></div></div>
+<div id="summary" role="status"></div>
+<section class="panel" id="detail">
+<div class="bar"><div><div class="kicker">RESPONSE TIME</div><h2 id="selected"></h2></div>
+<select aria-label="Reporting period" id="period"><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></div>
+<div class="stats" id="stats"></div>
+<div class="graph"><svg viewBox="0 0 960 144" preserveAspectRatio="none" id="graph" role="img" aria-label="Latency history"></svg></div>
+<div class="bar axis"><span id="start"></span><span id="reading">Hover over the chart for details</span><span>Now</span></div></section>
+<div class="bar"><h2>Services</h2><small id="hint">Choose a service to inspect</small></div>
+<section id="services" class="panel" aria-label="Service list"></section>
+<h2>Incident timeline</h2><section id="events" class="panel"></section>
+<aside><div><h2>Build with PulseWatch</h2><p>Run it locally or pick a first contribution.</p></div><div class="links"><a href="https://github.com/naninetha05/pulsewatch-monitoring#start-locally">Quick start ↗</a><a href="https://github.com/naninetha05/pulsewatch-monitoring/labels/good%20first%20issue">First issues ↗</a><a href="https://github.com/naninetha05/pulsewatch-monitoring/discussions">Discussions ↗</a></div></aside>
+<footer>PulseWatch · MIT licensed · Sample data resets on reload</footer></main></body></html>

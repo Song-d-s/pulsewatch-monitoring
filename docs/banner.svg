@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 288">
+<title>PulseWatch • Self-hosted service monitoring</title>
+<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.4" fill="#38716d"/></pattern></defs>
+<rect width="1200" height="288" rx="24" fill="#0a2831"/><rect x="620" width="580" height="288" fill="url(#grid)"/>
+<g transform="translate(64 78) scale(1.2)"><rect width="64" height="64" rx="18" fill="#086555"/><circle cx="32" cy="32" r="21" fill="none" stroke="#66c5a4" stroke-width="3"/><path d="M7 33H21L28 17L36 46L43 28L47 33H57" fill="none" stroke="white" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></g>
+<g font-family="Segoe UI,Arial,sans-serif"><text x="165" y="140" font-size="72" font-weight="700" letter-spacing="-3" fill="#fff">PulseWatch</text>
+<text x="66" y="208" font-size="31" fill="#b7dcd6">Self-hosted service monitoring</text></g>
+<g stroke="#72ebc0" fill="none"><circle cx="920" cy="144" r="115" opacity=".2"/><circle cx="920" cy="144" r="85" opacity=".5"/><path stroke-width="7" stroke-linejoin="round" d="M650 144H813L838 111L866 159L903 56L940 225L977 125L1002 144H1132"/><circle fill="#72ebc0" cx="1132" cy="144" r="10"/></g></svg>
