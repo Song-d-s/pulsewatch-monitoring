@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
@@ -28,7 +29,7 @@ class MonitorOut(BaseModel):
 
 class MetricIn(BaseModel):
     latency_ms: float = Field(ge=0)
-    status_code: int = Field(ge=100, le=599)
+    status_code: Literal[0] | Annotated[int, Field(ge=100, le=599)]
 
 
 class MetricOut(BaseModel):

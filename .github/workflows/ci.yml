@@ -31,6 +31,12 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+      - name: Check the worker against a live API and PostgreSQL
+        run: |
+          docker compose up --build -d --wait --wait-timeout 120
+          curl -fsS -H 'Content-Type: application/json' -d '{"name":"API","target_url":"http://127.0.0.1:8000/health"}' http://127.0.0.1:8000/api/v1/monitors
+          docker compose exec -T api python -m app.worker --once --allow http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:8000/api/v1/overview | jq -e '.[0].latest.status_code == 200'
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -1,3 +1,5 @@
+from datetime import timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -60,7 +62,7 @@ def delete_monitor(monitor_id: int, db: Session = Depends(get_db)):
 @router.post("/monitors/{monitor_id}/metrics", response_model=schemas.MetricOut, status_code=201)
 def ingest_metric(monitor_id: int, payload: schemas.MetricIn, db: Session = Depends(get_db)):
     monitor = _get_monitor(db, monitor_id)
-    up = payload.status_code < 500
+    up = 100 <= payload.status_code < 500
     metric = models.Metric(monitor_id=monitor.id, latency_ms=payload.latency_ms, status_code=payload.status_code, up=up)
     db.add(metric)
     # Serialize incident transitions per monitor, including on SQLite.
@@ -68,7 +70,8 @@ def ingest_metric(monitor_id: int, payload: schemas.MetricIn, db: Session = Depe
     severity = None
     if not up:
         severity = "critical"
-        message = f"{monitor.name} down: HTTP {payload.status_code}"
+        reason = f"HTTP {payload.status_code}" if payload.status_code else "connection failed"
+        message = f"{monitor.name} down: {reason}"
     elif payload.latency_ms > settings.alert_latency_ms:
         severity = "warning"
         message = f"{monitor.name} slow: {payload.latency_ms:.0f} ms"
@@ -135,6 +138,11 @@ def overview(db: Session = Depends(get_db)):
             state = "Up" if sample.up else "Down"
             if sample.up and sample.latency_ms > settings.alert_latency_ms:
                 state = "Slow"
+            recorded = sample.recorded_at
+            if recorded.tzinfo is None:
+                recorded = recorded.replace(tzinfo=timezone.utc)
+            if models.utcnow() - recorded > timedelta(seconds=2 * monitor.interval_seconds):
+                state = "Stale"
         result.append({
             "name": monitor.name,
             "state": state,
