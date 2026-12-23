@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PulseWatch | Self-hosted uptime monitoring for APIs and websites</title>
+<meta name="description" content="Monitor APIs, heartbeat jobs and TLS certificates with Python and Docker. Simulate downtime and recovery without signing in. MIT licensed.">
+<link rel="canonical" href="https://naninetha05.github.io/pulsewatch-monitoring/start/">
+<meta property="og:title" content="PulseWatch • Catch outages and follow recovery">
+<meta property="og:type" content="website"><meta property="og:image" content="https://naninetha05.github.io/pulsewatch-monitoring/social.png">
+<meta property="og:url" content="https://naninetha05.github.io/pulsewatch-monitoring/start/">
+<meta property="og:description" content="Try an outage simulation. Explore a self-hosted uptime monitor built with FastAPI.">
+<meta name="twitter:card" content="summary_large_image"><link rel="icon" href="../logo.svg">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f4;color:#0c3034;font:16px/1.55 system-ui,sans-serif}
+header,section,footer{width:min(1130px,90%);margin:auto}header,nav,.brand,.launch,footer{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header,footer{justify-content:space-between;padding:22px 0}header{border-bottom:1px solid #cbdbd6}
+a{color:#066452;font-weight:650;text-underline-offset:4px}.brand{font-size:22px;font-weight:770;letter-spacing:-1px;gap:9px}
+nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+.hero,.pair{display:grid;grid-template-columns:1fr 1.09fr;align-items:center;gap:5%;padding:72px 0}
+h1,h2,h3{letter-spacing:-.05em;line-height:1.09;margin:14px 0}h1{font-size:clamp(45px,5vw,72px)}h2{font-size:clamp(32px,4vw,46px)}h3{font-size:23px}
+p{color:#405d60;font-size:18px}.kicker{color:#086451;font-size:12px;font-weight:750;letter-spacing:2px}
+.cta{display:inline-block;background:#086552;color:white;border-radius:10px;padding:14px 21px;text-decoration:none}.cta:hover{background:#0c3b38}
+.launch{margin:28px 0 16px}.preview{background:#10383c;border-radius:24px;padding:18px;box-shadow:0 18px 42px #18362722}
+.preview img{width:100%;display:block;border-radius:10px}small{font-size:14px;color:#496965}
+.band{background:#092d33;color:white}.band p{color:#bed6d5}.band a{color:#75e3bd}.band .kicker{color:#75e3bd}
+video{display:block;max-width:100%;width:284px;margin:auto;border-radius:18px;border:1px solid #376163}
+ol{padding-left:22px}li{margin:20px 0}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:28px 0}
+article{padding:24px;border:1px solid #d5e2de;border-radius:16px;background:white}article p{font-size:16px}.community{padding:72px 0}
+footer{border-top:1px solid #cbdbd6}summary{cursor:pointer;font-weight:700}details{margin:22px 0}
+@media(max-width:820px){.hero,.pair,.cards{grid-template-columns:1fr;gap:24px}.hero,.pair,.community{padding:40px 0}nav{font-size:14px;gap:14px}.preview{padding:9px}}
+</style></head>
+<body><header><div class="brand"><img src="../logo.svg" width="35" height="35" alt="">PulseWatch</div>
+<nav><a href="../">Demo</a><a href="#contribute">Contribute</a><a href="https://github.com/naninetha05/pulsewatch-monitoring">GitHub ↗</a></nav></header>
+<main><section class="hero"><div><div class="kicker">SELF-HOSTED UPTIME MONITORING</div>
+<h1>Know when your API goes down.</h1><p>Check websites, scheduled jobs and certificates. Get notified when a service fails and see when it recovers.</p>
+<div class="launch"><a class="cta" href="../#dashboard">Try the demo →</a><a href="https://github.com/naninetha05/pulsewatch-monitoring#start-locally">Run locally ↗</a></div>
+<small>MIT license · No account needed for the simulation</small></div>
+<a class="preview" href="../"><img src="../dashboard.png" alt="Open the simulated dashboard showing four services and a latency chart" width="1260" height="1100" style="height:auto"></a></section>
+<div class="band"><section class="pair"><div><div class="kicker">30-SECOND WALKTHROUGH</div><h2>Follow a checkout outage.</h2>
+<ol><li>Choose Checkout API in the <a href="../">browser demo</a> and simulate an outage.</li><li>Switch to Public status to see what visitors would see after two failed checks.</li><li>Return to the dashboard and restore the service. The timeline keeps the incident marked as resolved.</li></ol>
+<p>The demo uses sample data. Self-host PulseWatch with SQLite or PostgreSQL to check your own services.</p>
+<a href="https://github.com/naninetha05/pulsewatch-monitoring/blob/main/OPERATIONS.md">Configure notifications and workers ↗</a></div>
+<video controls muted playsinline preload="metadata" aria-label="Silent captioned PulseWatch demonstration" src="../pulsewatch.mp4"></video></section></div>
+<section id="contribute" class="community"><div class="kicker">OPEN SOURCE</div><h2>Make your first contribution.</h2>
+<div class="cards"><article><h3>Help a new user</h3><p>Write an example, check a setup instruction or suggest clearer wording.</p><a href="https://github.com/naninetha05/pulsewatch-monitoring/labels/documentation">Documentation tasks ↗</a></article>
+<article><h3>Write a test</h3><p>Try a small Python issue with a local database and simulated providers.</p><a href="https://github.com/naninetha05/pulsewatch-monitoring/labels/good%20first%20issue">Good first issues ↗</a></article>
+<article><h3>Share feedback</h3><p>Which part of setup took longest? Tell us about your first monitor.</p><a href="https://github.com/naninetha05/pulsewatch-monitoring/discussions">Join Discussions ↗</a></article></div>
+<details><summary>How do I contribute code?</summary><p>Comment on an open task, fork the repository, and send one focused pull request. The <a href="https://github.com/naninetha05/pulsewatch-monitoring/blob/main/CONTRIBUTING.md">contributor guide</a> explains how to test it.</p></details>
+<details><summary>Does it require a paid cloud service?</summary><p>You can run the software on hardware you already have. Hosting, notification and optional AI providers may charge for their services.</p></details>
+<a class="cta" href="https://github.com/naninetha05/pulsewatch-monitoring">View or star on GitHub ↗</a></section></main>
+<footer><strong>PulseWatch · MIT</strong><a href="../#status">Public status preview</a><a href="https://github.com/naninetha05/pulsewatch-monitoring/blob/main/ROADMAP.md">Roadmap</a></footer></body></html>

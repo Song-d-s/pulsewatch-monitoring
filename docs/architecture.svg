@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 305" role="img"><title>PulseWatch data flow</title>
+<rect width="980" height="305" fill="#092d33" rx="20"/>
+<defs><marker id="a" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#70edc2"/></marker></defs>
+<g stroke="#70edc2" stroke-width="2.5" fill="none" marker-end="url(#a)">
+<path d="M216 85H274"/><path d="M216 218H274"/><path d="M450 85H480V132H525"/><path d="M450 218H480V176H525"/><path d="M624 126V85H758"/><path d="M624 180V218H758"/></g>
+<g fill="#15474b" stroke="#477477"><rect x="24" y="49" width="192" height="72" rx="13"/><rect x="24" y="182" width="192" height="72" rx="13"/><rect x="276" y="49" width="174" height="72" rx="13"/><rect x="276" y="182" width="174" height="72" rx="13"/><rect x="760" y="49" width="196" height="72" rx="13"/><rect x="760" y="182" width="196" height="72" rx="13"/></g>
+<rect x="528" y="113" width="190" height="80" rx="13" fill="#70edc2"/>
+<g font-family="Arial,sans-serif" font-size="18" font-weight="600" text-anchor="middle" fill="white"><text x="120" y="91">Approved targets</text><text x="120" y="224">External senders</text><text x="363" y="91">Worker pool</text><text x="363" y="224">FastAPI</text><text x="623" y="148" fill="#092d33">SQLite or</text><text x="623" y="172" fill="#092d33">PostgreSQL</text><text x="858" y="81">Notification</text><text x="858" y="104">worker</text><text x="858" y="214">Dashboard via</text><text x="858" y="237">reporting API</text></g></svg>

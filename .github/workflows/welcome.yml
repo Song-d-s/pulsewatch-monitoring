@@ -1,0 +1,38 @@
+name: Welcome first contributions
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened]
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+jobs:
+  welcome:
+    if: github.actor != github.repository_owner && github.event.sender.type == 'User'
+    runs-on: ubuntu-latest
+    steps:
+      # No checkout or execution of pull request code in this privileged job.
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const item = context.payload.issue || context.payload.pull_request
+            if (!['FIRST_TIMER','FIRST_TIME_CONTRIBUTOR','NONE'].includes(item.author_association)) return
+            const {owner, repo} = context.repo
+            const type = item.pull_request || context.payload.pull_request ? 'pr' : 'issue'
+            const {data} = await github.rest.search.issuesAndPullRequests({
+              q: 'repo:'+owner+'/'+repo+' author:'+item.user.login+' is:'+type,
+              sort:'created',order:'asc',per_page:1
+            })
+            if (data.items.length && data.items[0].number !== item.number) return
+            const args = {owner,repo,issue_number:item.number}
+            const marker = '<!-- pulsewatch-welcome -->'
+            const comments = await github.rest.issues.listComments(args)
+            if (comments.data.some(c=>c.body?.includes(marker))) return
+            const guide = 'https://github.com/'+owner+'/'+repo+'/blob/main/CONTRIBUTING.md'
+            const note = type==='pr'
+              ? 'Thanks for contributing to PulseWatch! Please describe how you verified the change and link any related issue. The [contributor guide]('+guide+') lists the local checks.'
+              : 'Thanks for opening an issue! If you are reporting a bug, please include the version, deployment method and steps to reproduce it. Keep private URLs, keys and logs with sensitive data out of public comments.'
+            await github.rest.issues.createComment({...args,body:marker+'\n'+note})
+
