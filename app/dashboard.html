@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PulseWatch · Service overview</title>
+<style>
+*{box-sizing:border-box}body{background:#0c1521;color:#ecf5fc;font:16px/1.5 system-ui;margin:6vh auto;padding:0 5%;max-width:1140px}
+header,form,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;color:#61e7c4;font-weight:700}
+a{color:inherit}h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.05em;margin:48px 0 4px}
+p,time{color:#a7b9cf}input,button{border:1px solid #39516b;padding:10px 14px;background:#142337;color:white;border-radius:8px;font:inherit;max-width:100%}
+button{cursor:pointer;background:#61e7c4;color:#09251f;font-weight:700}
+section{border:1px solid #304156;border-radius:14px;overflow:hidden}
+.row{padding:20px;background:#132133;border-bottom:1px solid #304156}
+.row:last-child{border:0}strong{flex:1;min-width:125px;overflow-wrap:anywhere}
+span{font-weight:700;min-width:80px;color:#afc2d8}.Up{color:#61e7c4}.Down{color:#ff909b}.Slow{color:#ffd279}
+time{font-size:14px}small{font-size:15px;min-width:165px}
+</style>
+<header>↯ PulseWatch <a href="/docs">API docs ↗</a></header>
+<h1>Service overview</h1>
+<p>Latest reported samples · Refreshes every 15 seconds · Times shown in UTC</p>
+<form><input type="password" aria-label="API key" placeholder="API key if configured" autocomplete="off"><button>Refresh</button></form>
+<p role="status"></p><section aria-label="Monitors"></section>
+<script>
+const find = selector => document.querySelector(selector);
+const list = find("section"), note = find("[role=status]");
+let current;
+async function refresh(){
+  current?.abort();
+  const request = current = new AbortController();
+  const key = find("input").value;
+  try{
+    const response = await fetch("/api/v1/overview", {
+      headers:key ? {"X-API-Key":key} : {}, cache:"no-store", signal:request.signal
+    });
+    if(!response.ok) throw Error(response.status===401 ? "Enter a valid API key." : "Overview unavailable.");
+    const data = await response.json();
+    list.replaceChildren();
+    note.textContent = data.length ? data.length+" monitored · "+data.filter(x=>x.state==="Down").length+" down" : "No monitors yet. Create one in the API docs.";
+    for(const {name,state,latest:m} of data){
+      const row=document.createElement("div");
+      row.className="row";
+      const add=(tag,value)=>{const el=document.createElement(tag); el.textContent=value; row.append(el); return el};
+      add("strong",name);
+      add("span",state).className=state;
+      add("small",m ? "HTTP "+m.status_code+" · "+Math.round(m.latency_ms)+" ms" : "No samples");
+      add("time",m ? m.recorded_at.slice(0,19).replace("T"," ") : "");
+      list.append(row);
+    }
+  }catch(error){
+    if(request.signal.aborted)return;
+    list.replaceChildren();
+    note.textContent=error.message;
+  }
+}
+find("form").onsubmit=e=>{e.preventDefault();refresh()};
+refresh();
+setInterval(refresh,15000);
+</script></html>
