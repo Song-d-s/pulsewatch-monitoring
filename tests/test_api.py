@@ -45,7 +45,7 @@ def test_metrics_and_alerts(client):
     assert severities == ["critical", "warning"]
     body = client.get("/metrics").text
     assert "pulsewatch_monitors_total 1" in body
-    assert "pulsewatch_open_alerts 2" in body
+    assert "pulsewatch_open_alerts 1" in body
 
 
 def test_metrics_unknown_monitor(client):
@@ -58,3 +58,37 @@ def test_api_key_enforced(client, monkeypatch):
     assert client.get("/api/v1/monitors", headers={"X-API-Key": "wrong"}).status_code == 401
     assert client.get("/api/v1/monitors", headers={"X-API-Key": "s3cret"}).status_code == 200
     assert client.get("/health").status_code == 200
+
+
+def test_overview_and_recovery(client):
+    assert "Service overview" in client.get("/").text
+    mid = _create(client).json()["id"]
+    path = f"/api/v1/monitors/{mid}/metrics"
+    assert client.get("/api/v1/overview").json()[0]["state"] == "Waiting"
+    for code, ms, state, count in [
+        (503, 20, "Down", 1),
+        (502, 30, "Down", 1),
+        (200, 1200, "Slow", 1),
+        (200, 1000, "Up", 0),
+    ]:
+        result = client.post(path, json={"status_code": code, "latency_ms": ms})
+        assert result.status_code == 201
+        row = client.get("/api/v1/overview").json()[0]
+        assert row["state"] == state
+        assert row["latest"] == result.json()
+        assert len(client.get("/api/v1/alerts?resolved=false").json()) == count
+    assert len(client.get("/api/v1/alerts?resolved=true").json()) == 2
+    assert "pulsewatch_open_alerts 0" in client.get("/metrics").text
+
+
+def test_overview_access(client, monkeypatch):
+    monkeypatch.setattr(settings, "api_key", "private")
+    assert client.get("/api/v1/overview").status_code == 401
+    assert client.get("/api/v1/overview", headers={"X-API-Key": "private"}).json() == []
+
+
+def test_disabled_and_null_patch(client):
+    mid = _create(client).json()["id"]
+    response = client.patch(f"/api/v1/monitors/{mid}", json={"enabled": False, "target_url": None})
+    assert response.json()["target_url"] == "https://example.com/"
+    assert client.get("/api/v1/overview").json()[0]["state"] == "Disabled"

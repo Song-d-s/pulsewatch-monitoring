@@ -41,3 +41,11 @@ def prometheus(db: Session = Depends(get_db)):
         "# TYPE pulsewatch_open_alerts gauge\n"
         f"pulsewatch_open_alerts {open_alerts}\n"
     )
+
+@app.get("/", include_in_schema=False)
+def dashboard():
+    from pathlib import Path
+
+    from fastapi.responses import FileResponse
+
+    return FileResponse(Path(__file__).with_name("dashboard.html"))

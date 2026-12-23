@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -43,7 +43,7 @@ def get_monitor(monitor_id: int, db: Session = Depends(get_db)):
 @router.patch("/monitors/{monitor_id}", response_model=schemas.MonitorOut)
 def update_monitor(monitor_id: int, payload: schemas.MonitorUpdate, db: Session = Depends(get_db)):
     monitor = _get_monitor(db, monitor_id)
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    for field, value in payload.model_dump(exclude_unset=True, exclude_none=True).items():
         setattr(monitor, field, str(value) if field == "target_url" else value)
     db.commit()
     db.refresh(monitor)
@@ -63,12 +63,29 @@ def ingest_metric(monitor_id: int, payload: schemas.MetricIn, db: Session = Depe
     up = payload.status_code < 500
     metric = models.Metric(monitor_id=monitor.id, latency_ms=payload.latency_ms, status_code=payload.status_code, up=up)
     db.add(metric)
+    # Serialize incident transitions per monitor, including on SQLite.
+    db.execute(update(models.Monitor).where(models.Monitor.id == monitor_id).values(enabled=models.Monitor.enabled))
+    severity = None
     if not up:
+        severity = "critical"
         message = f"{monitor.name} down: HTTP {payload.status_code}"
-        db.add(models.Alert(monitor_id=monitor.id, severity="critical", message=message))
     elif payload.latency_ms > settings.alert_latency_ms:
+        severity = "warning"
         message = f"{monitor.name} slow: {payload.latency_ms:.0f} ms"
-        db.add(models.Alert(monitor_id=monitor.id, severity="warning", message=message))
+
+    active = db.scalars(
+        select(models.Alert)
+        .where(models.Alert.monitor_id == monitor_id, models.Alert.resolved.is_(False))
+        .order_by(models.Alert.id)
+    ).all()
+    for alert in active:
+        if alert.severity == severity:
+            alert.message = message
+            severity = None
+        else:
+            alert.resolved = True
+    if severity:
+        db.add(models.Alert(monitor_id=monitor_id, severity=severity, message=message))
     db.commit()
     db.refresh(metric)
     return metric
@@ -93,3 +110,34 @@ def list_alerts(resolved: bool | None = None, db: Session = Depends(get_db)):
     if resolved is not None:
         stmt = stmt.where(models.Alert.resolved == resolved)
     return db.scalars(stmt).all()
+
+@router.get("/overview")
+def overview(db: Session = Depends(get_db)):
+    latest_id = (
+        select(models.Metric.id)
+        .where(models.Metric.monitor_id == models.Monitor.id)
+        .order_by(models.Metric.id.desc())
+        .limit(1)
+        .correlate(models.Monitor)
+        .scalar_subquery()
+    )
+    rows = db.execute(
+        select(models.Monitor, models.Metric)
+        .outerjoin(models.Metric, models.Metric.id == latest_id)
+        .order_by(models.Monitor.name)
+    )
+    result = []
+    for monitor, sample in rows:
+        state = "Waiting"
+        if not monitor.enabled:
+            state = "Disabled"
+        elif sample:
+            state = "Up" if sample.up else "Down"
+            if sample.up and sample.latency_ms > settings.alert_latency_ms:
+                state = "Slow"
+        result.append({
+            "name": monitor.name,
+            "state": state,
+            "latest": schemas.MetricOut.model_validate(sample) if sample else None,
+        })
+    return result

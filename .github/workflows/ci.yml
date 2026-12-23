@@ -25,7 +25,6 @@ jobs:
 
   image:
     needs: lint-test
-    if: hashFiles('Dockerfile') != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read

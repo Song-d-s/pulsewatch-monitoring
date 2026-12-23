@@ -16,7 +16,7 @@ services:
   api:
     build: .
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       PULSEWATCH_DATABASE_URL: postgresql+psycopg://pulsewatch:${POSTGRES_PASSWORD:-change-me-locally}@db:5432/pulsewatch
       PULSEWATCH_API_KEY: ${PULSEWATCH_API_KEY:-}
