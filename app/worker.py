@@ -1,20 +1,26 @@
-"""Run one worker per database. Only operator-supplied URLs are requested."""
+"""Run only explicitly approved checks."""
 
 import argparse
 import logging
+import secrets
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from datetime import timedelta, timezone
+from pathlib import Path
+from typing import cast
 
-import httpx
-from pydantic import HttpUrl
-from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
+from pydantic import HttpUrl, TypeAdapter
+from sqlalchemy import delete, select, update
+from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
+from app.config import settings
 from app.database import Base, SessionLocal, engine
-from app.models import Monitor
+from app.models import Event, Lease, Maintenance, Metric, Monitor, utcnow
+from app.notify import dispatch
+from app.probes import Policy, run
 from app.routers.monitors import ingest_metric
 from app.schemas import MetricIn
-
-log = logging.getLogger("pulsewatch.worker")
 
 
 def approved_url(value: str) -> str:
@@ -25,66 +31,149 @@ def approved_url(value: str) -> str:
 
 
 def probe(url: str) -> MetricIn:
-    start = time.monotonic()
-    try:
-        with (
-            httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as client,
-            client.stream("GET", url) as response,
-        ):
-            status = response.status_code
-    except (httpx.HTTPError, httpx.InvalidURL):
-        status = 0
-    return MetricIn(status_code=status, latency_ms=(time.monotonic() - start) * 1000)
+    return run(url, Policy())
 
 
-def tick(approved: set[str], last: dict) -> int:
+def claim(key: str, seconds: int) -> str | None:
+    token = secrets.token_hex(16)
+    now = time.time()
     with SessionLocal() as db:
-        monitors = db.scalars(select(Monitor).where(Monitor.enabled.is_(True))).all()
-    active = {(m.id, m.created_at, m.target_url) for m in monitors if m.target_url in approved}
-    for key in last.keys() - active:
-        del last[key]
-    count = 0
-    for m in monitors:
-        key = (m.id, m.created_at, m.target_url)
-        if key not in active:
-            continue
-        now = time.monotonic()
-        if key in last and now - last[key] < m.interval_seconds:
-            continue
-        sample = probe(m.target_url)
-        with SessionLocal() as db:
-            current = db.get(Monitor, m.id, with_for_update=True)
-            if not current or not current.enabled or (current.id, current.created_at, current.target_url) != key:
-                continue
-            ingest_metric(m.id, sample, db)
-            last[key] = now
-            count += 1
-            log.info("Monitor %d returned %d in %.0f ms", m.id, sample.status_code, sample.latency_ms)
-    return count
+        changed = db.execute(
+            update(Lease).where(Lease.key == key, Lease.until <= now).values(until=now + seconds, token=token)
+        )
+        if not cast(CursorResult, changed).rowcount:
+            db.add(Lease(key=key, until=now + seconds, token=token))
+        try:
+            db.commit()
+        except IntegrityError:
+            return None
+    return token
+
+
+def perform(m, policy):
+    key = f"monitor:{m.id}"
+    with SessionLocal() as db:
+        current_time = time.time()
+        if db.scalar(
+            select(Maintenance.id).where(
+                Maintenance.monitor_id == m.id, Maintenance.start <= current_time, Maintenance.end > current_time
+            )
+        ):
+            return 0
+    token = claim(key, 120)
+    if not token:
+        return 0
+    if policy and policy.kind == "heartbeat":
+        sample = MetricIn(status_code=0, latency_ms=0)
+    else:
+        sample = run(m.target_url, policy) if policy else probe(m.target_url)
+    with SessionLocal() as db:
+        owned = db.execute(
+            update(Lease).where(Lease.key == key, Lease.token == token).values(until=time.time() + m.interval_seconds)
+        )
+        if not cast(CursorResult, owned).rowcount:
+            return 0
+        current = db.get(Monitor, m.id, with_for_update=True)
+        now = time.time()
+        if (
+            not current
+            or not current.enabled
+            or current.created_at != m.created_at
+            or current.target_url != m.target_url
+            or db.scalar(
+                select(Maintenance.id).where(
+                    Maintenance.monitor_id == m.id, Maintenance.start <= now, Maintenance.end > now
+                )
+            )
+        ):
+            db.commit()
+            return 0
+        if policy and policy.kind == "heartbeat":
+            last = (
+                db.scalar(
+                    select(Metric.recorded_at)
+                    .where(Metric.monitor_id == m.id, Metric.up.is_(True))
+                    .order_by(Metric.id.desc())
+                    .limit(1)
+                )
+                or m.created_at
+            )
+            if (utcnow() - last.replace(tzinfo=timezone.utc)).total_seconds() < m.interval_seconds * 2:
+                db.commit()
+                return 0
+        ingest_metric(m.id, sample, db)
+        return 1
+
+
+def due(approved):
+    with SessionLocal() as db:
+        return list(
+            db.scalars(
+                select(Monitor)
+                .outerjoin(Lease, Lease.key == "monitor:" + Monitor.id.cast(Lease.key.type))
+                .where(
+                    Monitor.enabled.is_(True),
+                    Monitor.target_url.in_(approved),
+                    (Lease.until.is_(None)) | (Lease.until <= time.time()),
+                )
+            )
+        )
+
+
+def cleanup():
+    cutoff = utcnow() - timedelta(days=settings.retention_days)
+    with SessionLocal() as db:
+        db.execute(delete(Metric).where(Metric.recorded_at < cutoff))
+        db.execute(delete(Event).where(Event.created_at < cutoff))
+        db.commit()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--allow", type=approved_url, action="append", required=True)
-    parser.add_argument("--once", action="store_true", help="Check matching monitors once and exit")
+    parser.add_argument("--allow", type=approved_url, action="append", default=[])
+    parser.add_argument("--policy", type=Path)
+    parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO)
-    Base.metadata.create_all(engine)
-    approved = set(args.allow)
-    last = {}
-    while True:
+    policies = {}
+    if args.policy:
         try:
-            count = tick(approved, last)
-            if args.once:
-                if not count:
-                    raise SystemExit("No enabled monitors matched the approved URLs")
-                return
-        except SQLAlchemyError:
-            if args.once:
-                raise
-            log.error("Database error. Retrying in five seconds.")
-            time.sleep(5)
-        time.sleep(1)
+            source = TypeAdapter(dict[str, Policy]).validate_json(args.policy.read_bytes())
+            policies = {approved_url(k): v for k, v in source.items()}
+        except ValueError:
+            parser.error("Invalid policy file")
+    approved = set(args.allow) | set(policies)
+    Base.metadata.create_all(engine)
+    jobs: dict[int, Future[int]] = {}
+    with ThreadPoolExecutor(settings.concurrency) as pool, ThreadPoolExecutor(1) as sender:
+        delivery = None
+        while True:
+            try:
+                if claim("cleanup", 86400):
+                    cleanup()
+                if args.once:
+                    list(pool.map(lambda m: perform(m, policies.get(m.target_url)), due(approved)))
+                    dispatch()
+                    return
+                if delivery is None or delivery.done():
+                    if delivery:
+                        delivery.result()
+                    delivery = sender.submit(dispatch)
+                for ident, future in list(jobs.items()):
+                    if future.done():
+                        del jobs[ident]
+                        future.result()
+                for m in due(approved):
+                    if len(jobs) >= settings.concurrency:
+                        break
+                    if m.id not in jobs:
+                        jobs[m.id] = pool.submit(perform, m, policies.get(m.target_url))
+            except SQLAlchemyError:
+                if args.once:
+                    raise
+                delivery = None
+                logging.error("Database operation failed")
+                time.sleep(5)
+            time.sleep(1)
 
 
 if __name__ == "__main__":

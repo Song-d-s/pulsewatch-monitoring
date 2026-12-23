@@ -5,3 +5,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .env
+
+.coverage
+.mypy_cache/
+channels.json
+policy.json
+.env.*

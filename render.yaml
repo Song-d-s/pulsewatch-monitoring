@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: pulsewatch
+    runtime: docker
+    plan: starter
+    healthCheckPath: /ready
+    disk:
+      name: data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: PULSEWATCH_API_KEY
+        generateValue: true
+      - key: PULSEWATCH_ENCRYPTION_KEY
+        sync: false
+

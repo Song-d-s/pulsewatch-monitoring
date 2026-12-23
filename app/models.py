@@ -48,3 +48,62 @@ class Alert(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     monitor: Mapped[Monitor] = relationship(back_populates="alerts")
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(unique=True)
+    role: Mapped[str]
+    digest: Mapped[str] = mapped_column(unique=True)
+    factor: Mapped[str | None]
+    last_slot: Mapped[int] = mapped_column(default=0)
+
+
+class Audit(Base):
+    __tablename__ = "audit"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor: Mapped[str]
+    action: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Lease(Base):
+    __tablename__ = "leases"
+    key: Mapped[str] = mapped_column(primary_key=True)
+    until: Mapped[float]
+    token: Mapped[str]
+
+
+class Event(Base):
+    __tablename__ = "events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    monitor_id: Mapped[int] = mapped_column(ForeignKey("monitors.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str]
+    severity: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Delivery(Base):
+    __tablename__ = "deliveries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    monitor_id: Mapped[int]
+    channel: Mapped[int]
+    body: Mapped[str]
+    due: Mapped[float] = mapped_column(index=True)
+    attempts: Mapped[int] = mapped_column(default=0)
+
+
+class Channel(Base):
+    __tablename__ = "channels"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    encrypted: Mapped[str]
+
+
+class Maintenance(Base):
+    __tablename__ = "maintenance"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    monitor_id: Mapped[int] = mapped_column(ForeignKey("monitors.id", ondelete="CASCADE"))
+    start: Mapped[float]
+    end: Mapped[float]
+    note: Mapped[str]

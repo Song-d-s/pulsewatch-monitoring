@@ -19,25 +19,26 @@ def test_schedule(client, monkeypatch):
     mid = create(client)
     check = Mock(return_value=MetricIn(status_code=200, latency_ms=20))
     monkeypatch.setattr(worker, "probe", check)
-    last = {}
-    assert worker.tick({"https://example.org/other"}, last) == 0
-    assert worker.tick({url}, last) == 1
-    assert worker.tick({url}, last) == 0
-    last[next(iter(last))] -= 61
-    assert worker.tick({url}, last) == 1
+
+    assert tick({"https://example.org/other"}) == 0
+    assert tick({url}) == 1
+    assert tick({url}) == 0
+    expire()
+    assert tick({url}) == 1
     client.patch(f"/api/v1/monitors/{mid}", json={"enabled": False})
-    assert worker.tick({url}, {}) == 0
+    assert tick({url}) == 0
     assert check.call_count == 2
 
 
 def test_failure_and_recovery(client, monkeypatch):
     create(client)
     monkeypatch.setattr(httpx.Client, "stream", Mock(side_effect=httpx.ConnectError("offline")))
-    assert worker.tick({url}, {}) == 1
+    assert tick({url}) == 1
     row = client.get("/api/v1/overview").json()[0]
     assert row["state"] == "Down" and row["latest"]["status_code"] == 0
+    expire()
     monkeypatch.setattr(worker, "probe", lambda _: MetricIn(status_code=204, latency_ms=10))
-    assert worker.tick({url}, {}) == 1
+    assert tick({url}) == 1
     assert client.get("/api/v1/alerts?resolved=false").json() == []
     with SessionLocal() as db:
         for sample in db.query(models.Metric):
@@ -54,7 +55,7 @@ def test_changed_target_discards_sample(client, monkeypatch):
         return MetricIn(status_code=200, latency_ms=100)
 
     monkeypatch.setattr(worker, "probe", change)
-    assert worker.tick({url}, {}) == 0
+    assert tick({url}) == 0
     assert client.get("/api/v1/overview").json()[0]["state"] == "Waiting"
 
 
@@ -62,3 +63,13 @@ def test_changed_target_discards_sample(client, monkeypatch):
 def test_invalid_approval(bad):
     with pytest.raises(ValueError):
         worker.approved_url(bad)
+
+
+def tick(approved):
+    return sum(worker.perform(m, None) for m in worker.due(approved))
+
+
+def expire():
+    with SessionLocal() as db:
+        db.query(models.Lease).update({"until": 0})
+        db.commit()

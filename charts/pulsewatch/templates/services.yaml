@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  selector:
+    app: {{ .Release.Name }}-api
+  ports:
+    - port: 8000
+      targetPort: 8000
+{{ range $role := list "api" "worker" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ $role }}
+spec:
+  replicas: {{ $.Values.replicas }}
+  selector:
+    matchLabels:
+      app: {{ $.Release.Name }}-{{ $role }}
+  template:
+    metadata:
+      labels:
+        app: {{ $.Release.Name }}-{{ $role }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: {{ $role }}
+          image: {{ $.Values.image | quote }}
+          envFrom:
+            - secretRef:
+                name: {{ $.Values.secret }}
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          {{- if eq $role "worker" }}
+          command: ["python", "-m", "app.worker"]
+          args:
+            {{- range $.Values.approved }}
+            - "--allow"
+            - {{ . | quote }}
+            {{- end }}
+          {{- else }}
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8000
+          {{- end }}
+{{ end }}

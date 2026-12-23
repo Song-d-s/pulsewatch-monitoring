@@ -1,3 +1,4 @@
+import time
 from datetime import timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -7,6 +8,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.config import settings
 from app.database import get_db
+from app.notify import transition
 from app.security import require_api_key
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
@@ -54,7 +56,15 @@ def update_monitor(monitor_id: int, payload: schemas.MonitorUpdate, db: Session 
 
 @router.delete("/monitors/{monitor_id}", status_code=204)
 def delete_monitor(monitor_id: int, db: Session = Depends(get_db)):
-    db.delete(_get_monitor(db, monitor_id))
+    from sqlalchemy import delete
+
+    monitor = _get_monitor(db, monitor_id)
+    if monitor_id in settings.public_ids:
+        raise HTTPException(409, "Remove the public status ID before deleting this monitor")
+    for model in (models.Event, models.Maintenance, models.Delivery):
+        db.execute(delete(model).where(model.monitor_id == monitor_id))
+    db.execute(delete(models.Lease).where(models.Lease.key == f"monitor:{monitor_id}"))
+    db.delete(monitor)
     db.commit()
     return Response(status_code=204)
 
@@ -76,6 +86,31 @@ def ingest_metric(monitor_id: int, payload: schemas.MetricIn, db: Session = Depe
         severity = "warning"
         message = f"{monitor.name} slow: {payload.latency_ms:.0f} ms"
 
+    now = time.time()
+    paused = db.scalar(
+        select(models.Maintenance.id).where(
+            models.Maintenance.monitor_id == monitor_id, models.Maintenance.start <= now, models.Maintenance.end > now
+        )
+    )
+    if paused or not monitor.enabled:
+        db.commit()
+        return metric
+    if severity and settings.confirmations > 1:
+        prior = list(
+            db.scalars(
+                select(models.Metric)
+                .where(models.Metric.monitor_id == monitor_id)
+                .order_by(models.Metric.id.desc())
+                .limit(settings.confirmations - 1)
+            )
+        )
+        if len(prior) < settings.confirmations - 1 or any(
+            ("critical" if not item.up else "warning" if item.latency_ms > settings.alert_latency_ms else None)
+            != severity
+            for item in prior
+        ):
+            db.commit()
+            return metric
     active = db.scalars(
         select(models.Alert)
         .where(models.Alert.monitor_id == monitor_id, models.Alert.resolved.is_(False))
@@ -87,7 +122,9 @@ def ingest_metric(monitor_id: int, payload: schemas.MetricIn, db: Session = Depe
             severity = None
         else:
             alert.resolved = True
+            transition(db, monitor, "closed", alert.severity)
     if severity:
+        transition(db, monitor, "opened", severity)
         db.add(models.Alert(monitor_id=monitor_id, severity=severity, message=message))
     db.commit()
     db.refresh(metric)
@@ -114,6 +151,7 @@ def list_alerts(resolved: bool | None = None, db: Session = Depends(get_db)):
         stmt = stmt.where(models.Alert.resolved == resolved)
     return db.scalars(stmt).all()
 
+
 @router.get("/overview")
 def overview(db: Session = Depends(get_db)):
     latest_id = (
@@ -129,10 +167,18 @@ def overview(db: Session = Depends(get_db)):
         .outerjoin(models.Metric, models.Metric.id == latest_id)
         .order_by(models.Monitor.name)
     )
+    now = time.time()
+    paused = set(
+        db.scalars(
+            select(models.Maintenance.monitor_id).where(models.Maintenance.start <= now, models.Maintenance.end > now)
+        )
+    )
     result = []
     for monitor, sample in rows:
         state = "Waiting"
-        if not monitor.enabled:
+        if monitor.id in paused:
+            state = "Maintenance"
+        elif not monitor.enabled:
             state = "Disabled"
         elif sample:
             state = "Up" if sample.up else "Down"
@@ -143,9 +189,12 @@ def overview(db: Session = Depends(get_db)):
                 recorded = recorded.replace(tzinfo=timezone.utc)
             if models.utcnow() - recorded > timedelta(seconds=2 * monitor.interval_seconds):
                 state = "Stale"
-        result.append({
-            "name": monitor.name,
-            "state": state,
-            "latest": schemas.MetricOut.model_validate(sample) if sample else None,
-        })
+        result.append(
+            {
+                "id": monitor.id,
+                "name": monitor.name,
+                "state": state,
+                "latest": schemas.MetricOut.model_validate(sample) if sample else None,
+            }
+        )
     return result

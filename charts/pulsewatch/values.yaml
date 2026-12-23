@@ -1,0 +1,5 @@
+image: ghcr.io/naninetha05/pulsewatch-monitoring:v2.0.0
+secret: pulsewatch
+replicas: 1
+approved: []
+
